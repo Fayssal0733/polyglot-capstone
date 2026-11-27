@@ -6,16 +6,14 @@ SELECT order_id, status, total, created_at
  ORDER BY created_at DESC
  LIMIT 20;
 
--- Q2: products by tag  (Seq Scan on 2k — fast even before, but plan changes to GIN)
+-- Q2: sparse array-tag lookup (GIN index)
 EXPLAIN (ANALYZE, BUFFERS)
 SELECT product_id, name, price
   FROM product
- WHERE tags && ARRAY['sale']
- LIMIT 50;
+ WHERE tags @> ARRAY['rare'];
 
--- Q3: products by spec  (Seq Scan on 2k)
+-- Q3: sparse JSONB-spec lookup (GIN index)
 EXPLAIN (ANALYZE, BUFFERS)
 SELECT product_id, name, price
   FROM product
- WHERE specs @> '{"color":"red"}'
- LIMIT 50;
+ WHERE specs @> '{"rare":true}';

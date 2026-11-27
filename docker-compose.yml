@@ -1,7 +1,7 @@
 services:
   postgres:
     image: postgres:16
-    container_name: cap_pg
+    container_name: project-e-commerce-postgres
     environment:
       POSTGRES_USER: app
       POSTGRES_PASSWORD: app
@@ -19,7 +19,7 @@ services:
 
   mongo:
     image: mongo:7
-    container_name: cap_mongo
+    container_name: project-e-commerce-mongo
     environment:
       MONGO_INITDB_ROOT_USERNAME: root
       MONGO_INITDB_ROOT_PASSWORD: root
