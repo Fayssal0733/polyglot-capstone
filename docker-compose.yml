@@ -17,17 +17,24 @@ services:
       timeout: 3s
       retries: 30
 
-  mongo:
-    image: mongo:7
-    container_name: project-e-commerce-mongo
+  neo4j:
+    image: neo4j:5
+    container_name: project-e-commerce-neo4j
     environment:
-      MONGO_INITDB_ROOT_USERNAME: root
-      MONGO_INITDB_ROOT_PASSWORD: root
-    ports: ["27017:27017"]
+      NEO4J_AUTH: neo4j/neo4j-password
+    ports:
+      - "7474:7474"
+      - "7687:7687"
     volumes:
-      - mongodata:/data/db
-      - ./nosql:/nosql:ro
+      - neo4jdata:/data
+      - ./neo4j/import:/var/lib/neo4j/import
+    healthcheck:
+      test: ["CMD-SHELL", "cypher-shell -u neo4j -p neo4j-password 'RETURN 1' > /dev/null 2>&1"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 30s
 
 volumes:
   pgdata:
-  mongodata:
+  neo4jdata:

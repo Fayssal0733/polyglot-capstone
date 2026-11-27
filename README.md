@@ -1,101 +1,155 @@
 # Polyglot Persistence Capstone — E-commerce
 
-PostgreSQL object-relational core + MongoDB product catalog + EXPLAIN tuning study.
+## Project report
 
-## Run from scratch
+This project uses PostgreSQL as the authoritative e-commerce database and
+Neo4j as a rebuildable graph projection for product discovery and co-purchase
+recommendations. PostgreSQL owns customer, catalog, inventory, order, payment,
+and review data. Neo4j stores customers, categories, products, and orders, with
+relationships for category hierarchy, catalog membership, purchases, and
+order contents.
 
-    docker compose down -v
-    docker compose up -d
-    # wait ~60 s for seed + volume load
-    docker compose logs -f postgres    # until "database system is ready"
+```mermaid
+flowchart LR
+    App[Checkout application] --> PG[(PostgreSQL source of truth)]
+    PG -->|CSV snapshot export| Import[Neo4j import files]
+    Import --> N[(Neo4j graph projection)]
+    N --> Rec[Co-purchase recommendations]
+```
 
-## Verify
+### PostgreSQL design and correctness
 
-    # table counts
-    docker compose exec postgres psql -U app -d shop -c "
-      SELECT 'orders' t, count(*) FROM shop_order
-      UNION ALL SELECT 'items', count(*) FROM order_item
-      UNION ALL SELECT 'products', count(*) FROM product;"
-
-    # focused PostgreSQL checks; both scripts roll back their test data
-    docker compose exec -T postgres psql -v ON_ERROR_STOP=1 -U app -d shop -f /tuning/trigger_test.sql
-    docker compose exec -T postgres psql -v ON_ERROR_STOP=1 -U app -d shop -f /tuning/rls_test.sql
-
-    # checkout demo as the application role (requires trusted customer context)
-    docker compose exec -it postgres psql -U app -d shop
-    #   BEGIN;
-    #   SET ROLE app_write;
-    #   SET app.customer_id = '1';
-    #   CALL sp_place_order(1, '[{"product_id":1,"qty":1}]', NULL);
-    #   COMMIT;
-
-    # In two terminals, use qty 30 for product 1, whose reference stock is 50.
-    # Run the first checkout without committing; the second waits on the stock
-    # row lock. Commit the first: the second then fails for insufficient stock.
-
-    # RLS demo (the bootstrap app role is a superuser; SET ROLE is essential)
-    docker compose exec postgres psql -U app -d shop -c "
-      SET ROLE app_read; SET app.customer_id='42';
-      SELECT count(*) FROM shop_order;"
-
-## PostgreSQL design notes
-
-- PostgreSQL is authoritative for customers, catalog, stock, orders, payments,
-  and reviews. Checkout locks inventory rows in product-ID order with
-  `SELECT ... FOR UPDATE`, preventing lost stock updates and overselling at the
-  default `READ COMMITTED` isolation level. Any failure rolls back the order
-  and all stock changes.
-- The address composite type (`addr_type`) keeps each customer's address
-  together, and `product.tags` is a homogeneous text array for simple labels.
-  Categories, order lines, payment details, and reviews remain normalized
-  relational tables.
-- Order totals are maintained by a trigger and recalculated for both the old
-  and new order when an item moves. Trigger changes are also written to
+- `addr_type` is a composite customer address; products use a text array for
+  tags and JSONB for specifications. Categories, order lines, payment details,
+  and reviews are relational tables.
+- Checkout runs in `sp_place_order`. It checks the customer context, locks
+  inventory rows in product-ID order, decrements stock, and creates the order
+  and its lines in one transaction. Failures roll back the transaction.
+- An order-item trigger recalculates totals for both affected orders when an
+  item is inserted, updated, moved, or deleted, and records the change in
   `audit_log`.
-- Payment method details use normalized subtype tables keyed to `payment`.
+- Payment method details use ordinary foreign-key-backed subtype tables.
   PostgreSQL table inheritance does not enforce primary-key uniqueness across
-  child tables, so ordinary foreign-key-backed tables preserve referential
-  integrity better for this domain.
+  child tables.
 - `app_read`, `app_write`, and `admin` are non-login capability roles.
-  `app_write` can execute checkout but cannot directly update inventory or
-  order totals. The security scripts switch to these roles with `SET ROLE`;
-  the Compose bootstrap login (`app`) is a superuser and would bypass RLS if
-  used directly. The trusted application layer must set `app.customer_id`;
-  this session setting is context for RLS, not an authentication mechanism.
+  Row-level security filters orders and order items by `app.customer_id`.
+  The Compose bootstrap account is privileged; the SQL checks use `SET ROLE`
+  to exercise application permissions. The customer setting is trusted
+  application context, not an authentication mechanism.
 
-## PostgreSQL tuning results
+The seed adds reference customers, products, inventory, orders, payments, and
+reviews. The volume script adds 10,000 customers, 2,000 products, 300,000
+orders with three lines each, and up to 40,000 reviews. The generated totals
+are recomputed after the bulk load.
 
-Measured on the generated dataset (300,003 orders, 900,005 order items, and
-2,005 products) with `EXPLAIN (ANALYZE, BUFFERS)`. The unindexed plans used
-sequential scans; after indexing, PostgreSQL selected the customer/date B-tree
-and both GIN indexes.
+### Neo4j graph and data flow
 
-| Query | Before | After | Plan change |
+The graph uses stable PostgreSQL IDs:
+
+```text
+(Customer)-[:PLACED]->(Order)-[:CONTAINS {qty, unit_price_cents}]->(Product)
+(Product)-[:IN_CATEGORY]->(Category)-[:CHILD_OF]->(Category)
+```
+
+`neo4j/export_to_neo4j.py` streams PostgreSQL CSV exports into
+`neo4j/import/`. The `LOAD CSV` Cypher import creates uniqueness constraints
+and uses `MERGE`, so rerunning an import updates the projection instead of
+duplicating nodes or relationships. The co-purchase query ranks other products
+found in the same placed, paid, or shipped orders. The query file also includes
+customer order history, best sellers, category sales, and category browsing.
+
+Neo4j is a derived snapshot, not a transactional replica: run the export and
+import again after PostgreSQL changes. The exporter reads each table
+separately, so run it while writes are quiet if the graph must reflect one
+consistent point in time. Checkout and stock correctness remain the
+responsibility of PostgreSQL.
+
+### Tuning study
+
+The repository includes three `EXPLAIN (ANALYZE, BUFFERS)` queries and
+`06_tuning_indexes.sql`, which adds a customer/date B-tree and GIN indexes for
+the product tags and JSONB specifications. Recorded results from one generated
+Docker dataset run:
+
+| Query | Before | After | Observed plan change |
 |---|---:|---:|---|
-| Customer's recent orders | 8.361 ms | 0.122 ms | Parallel sequential scan → B-tree index scan |
-| Products with the rare array tag | 0.331 ms | 0.063 ms | Sequential scan → GIN bitmap scan |
-| Products with the rare JSONB attribute | 0.379 ms | 0.070 ms | Sequential scan → GIN bitmap scan |
+| Customer's recent orders | 8.361 ms | 0.122 ms | Parallel sequential scan to B-tree index scan |
+| Rare array tag | 0.331 ms | 0.063 ms | Sequential scan to GIN bitmap scan |
+| Rare JSONB attribute | 0.379 ms | 0.070 ms | Sequential scan to GIN bitmap scan |
 
-These are observed timings from one Docker run, not a hardware-independent
-guarantee. The indexes add storage and increase insert/update cost, especially
-the GIN indexes, in exchange for faster selective reads.
+These are single-run observations, not hardware-independent guarantees.
+Indexes consume storage and add write/update cost, particularly the GIN
+indexes, in exchange for faster selective reads. Capture new plans on the
+target machine before treating these measurements as reproducible results.
 
-## Component B (MongoDB)
+## Rebuild and run
 
-    ./nosql/export_to_mongo.sh
-    docker compose exec -T mongo mongosh \
-      "mongodb://root:root@localhost:27017/shop?authSource=admin" \
-      --quiet nosql/queries.js
+From the repository root, start the services and wait until PostgreSQL has
+finished its first-time schema, seed, and volume initialization:
 
-## Component C (tuning)
+```text
+docker compose up -d --wait
+```
 
-    # 1. capture baseline (before)
-    docker compose exec postgres psql -U app -d shop -f /tuning/test_queries.sql > tuning/before.txt
-    # 2. apply indexes
-    docker compose exec -T postgres psql -v ON_ERROR_STOP=1 -U app -d shop < 06_tuning_indexes.sql
-    # 3. capture after
-    docker compose exec postgres psql -U app -d shop -f /tuning/test_queries.sql > tuning/after.txt
+PostgreSQL is available on port `5432`; Neo4j Browser is on `http://localhost:7474`
+and Bolt is on port `7687`. The local Neo4j login is `neo4j` /
+`neo4j-password`.
 
-## Clean rebuild test (this is what the grader runs)
+Export the current PostgreSQL data and import it into Neo4j:
 
-    docker compose down -v && docker compose up -d
+```text
+python neo4j/export_to_neo4j.py
+docker compose exec -T neo4j cypher-shell -u neo4j -p neo4j-password -f /var/lib/neo4j/import/import.cypher
+```
+
+Run the five graph queries:
+
+```text
+docker compose exec -T neo4j cypher-shell -u neo4j -p neo4j-password -f /var/lib/neo4j/import/queries.cypher
+```
+
+Run the PostgreSQL trigger and role/RLS checks (they roll back test data):
+
+```text
+docker compose exec -T postgres psql -v ON_ERROR_STOP=1 -U app -d shop -f /tuning/trigger_test.sql
+docker compose exec -T postgres psql -v ON_ERROR_STOP=1 -U app -d shop -f /tuning/rls_test.sql
+```
+
+Checkout demo as the application role:
+
+```text
+docker compose exec -it postgres psql -U app -d shop
+```
+
+Then in `psql`:
+
+```sql
+BEGIN;
+SET ROLE app_write;
+SET app.customer_id = '1';
+CALL sp_place_order(1, '[{"product_id":1,"qty":1}]', NULL);
+COMMIT;
+```
+
+For a concurrent stock check, use two sessions to order quantity 30 of
+reference product 1, which starts with 50 units. Leave the first transaction
+uncommitted, start the second checkout, then commit the first; the second
+checkout should wait for the row lock and fail for insufficient stock.
+
+Capture tuning plans before and after the indexes, from the repository root:
+
+```text
+docker compose exec -T postgres psql -U app -d shop -f /tuning/test_queries.sql > tuning/before.txt
+docker compose exec -T postgres psql -v ON_ERROR_STOP=1 -U app -d shop < 06_tuning_indexes.sql
+docker compose exec -T postgres psql -U app -d shop -f /tuning/test_queries.sql > tuning/after.txt
+```
+
+Reset both databases and rerun their initialization scripts with:
+
+```text
+docker compose down -v
+docker compose up -d
+```
+
+The reset removes persistent PostgreSQL and Neo4j data. After PostgreSQL
+initialization completes, repeat the Neo4j export and import commands above.
