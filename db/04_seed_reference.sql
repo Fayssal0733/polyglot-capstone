@@ -45,11 +45,15 @@ INSERT INTO order_item (order_id, product_id, qty, unit_price) VALUES
   (3, 2, 1, 149.00);
 
 -- ============ one card + one wallet payment ============
-INSERT INTO card_payment (payment_id, order_id, amount, method, status, paid_at, card_last4, expiry, auth_code)
-VALUES (1, 1, 197.99, 'card', 'captured', now(), '4242', '2027-06-30', 'AUTH123');
+INSERT INTO payment (payment_id, order_id, amount, method, status, paid_at) VALUES
+  (1, 1, 197.99, 'card', 'captured', now()),
+  (2, 2,  59.97, 'wallet', 'captured', now());
 
-INSERT INTO wallet_payment (payment_id, order_id, amount, method, status, paid_at, provider, wallet_txn_ref)
-VALUES (2, 2, 59.97, 'wallet', 'captured', now(), 'PayPal', 'WAL-456');
+INSERT INTO card_payment (payment_id, card_last4, expiry, auth_code)
+VALUES (1, '4242', '2027-06-30', 'AUTH123');
+
+INSERT INTO wallet_payment (payment_id, provider, wallet_txn_ref)
+VALUES (2, 'PayPal', 'WAL-456');
 
 SELECT setval('payment_payment_id_seq', 2);
 

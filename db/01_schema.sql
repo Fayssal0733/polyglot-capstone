@@ -52,7 +52,8 @@ CREATE TABLE order_item (
   PRIMARY KEY (order_id, product_id)
 );
 
--- ============ object-relational feature 3: inheritance hierarchy ============
+-- Payment details are normalized into subtype tables. PostgreSQL table
+-- inheritance does not enforce primary-key uniqueness across child tables.
 CREATE TABLE payment (
   payment_id serial PRIMARY KEY,
   order_id   int NOT NULL REFERENCES shop_order(order_id),
@@ -63,18 +64,16 @@ CREATE TABLE payment (
   paid_at    timestamptz
 );
 CREATE TABLE card_payment (
-  card_last4 char(4) CHECK (card_last4 ~ '^[0-9]{4}$'),
+  payment_id int PRIMARY KEY REFERENCES payment(payment_id) ON DELETE CASCADE,
+  card_last4 char(4) NOT NULL CHECK (card_last4 ~ '^[0-9]{4}$'),
   expiry     date,
-  auth_code  text,
-  PRIMARY KEY (payment_id),
-  FOREIGN KEY (order_id) REFERENCES shop_order(order_id)
-) INHERITS (payment);
+  auth_code  text
+);
 CREATE TABLE wallet_payment (
-  provider       text,
-  wallet_txn_ref text,
-  PRIMARY KEY (payment_id),
-  FOREIGN KEY (order_id) REFERENCES shop_order(order_id)
-) INHERITS (payment);
+  payment_id     int PRIMARY KEY REFERENCES payment(payment_id) ON DELETE CASCADE,
+  provider       text NOT NULL,
+  wallet_txn_ref text NOT NULL UNIQUE
+);
 
 CREATE TABLE review (
   review_id   serial PRIMARY KEY,
