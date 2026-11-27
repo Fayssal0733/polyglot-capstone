@@ -1,0 +1,123 @@
+cap_pg  | The files belonging to this database system will be owned by user "postgres".
+cap_pg  | This user must also own the server process.
+cap_pg  | 
+cap_pg  | The database cluster will be initialized with locale "en_US.utf8".
+cap_pg  | The default database encoding has accordingly been set to "UTF8".
+cap_pg  | The default text search configuration will be set to "english".
+cap_pg  | 
+cap_pg  | Data page checksums are disabled.
+cap_pg  | 
+cap_pg  | fixing permissions on existing directory /var/lib/postgresql/data ... ok
+cap_pg  | creating subdirectories ... ok
+cap_pg  | selecting dynamic shared memory implementation ... posix
+cap_pg  | selecting default max_connections ... 100
+cap_pg  | selecting default shared_buffers ... 128MB
+cap_pg  | selecting default time zone ... Etc/UTC
+cap_pg  | creating configuration files ... ok
+cap_pg  | running bootstrap script ... ok
+cap_pg  | performing post-bootstrap initialization ... ok
+cap_pg  | syncing data to disk ... ok
+cap_pg  | 
+cap_pg  | 
+cap_pg  | Success. You can now start the database server using:
+cap_pg  | 
+cap_pg  |     pg_ctl -D /var/lib/postgresql/data -l logfile start
+cap_pg  | 
+cap_pg  | initdb: warning: enabling "trust" authentication for local connections
+cap_pg  | initdb: hint: You can change this by editing pg_hba.conf or using the option -A, or --auth-local and --auth-host, the next time you run initdb.
+cap_pg  | waiting for server to start....2026-11-20 19:36:50.380 UTC [48] LOG:  starting PostgreSQL 16.16 (Debian 16.16-1.pgdg13+1) on x86_64-pc-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit
+cap_pg  | 2026-11-20 19:36:50.385 UTC [48] LOG:  listening on Unix socket "/var/run/postgresql/.s.PGSQL.5432"
+cap_pg  | 2026-11-20 19:36:50.401 UTC [51] LOG:  database system was shut down at 2026-11-20 19:36:50 UTC
+cap_pg  | 2026-11-20 19:36:50.408 UTC [48] LOG:  database system is ready to accept connections
+cap_pg  |  done
+cap_pg  | server started
+cap_pg  | CREATE DATABASE
+cap_pg  | 
+cap_pg  | 
+cap_pg  | /usr/local/bin/docker-entrypoint.sh: running /docker-entrypoint-initdb.d/01_schema.sql
+cap_pg  | CREATE TYPE
+cap_pg  | CREATE TABLE
+cap_pg  | CREATE TABLE
+cap_pg  | CREATE TABLE
+cap_pg  | CREATE TABLE
+cap_pg  | CREATE TABLE
+cap_pg  | CREATE TABLE
+cap_pg  | CREATE TABLE
+cap_pg  | CREATE TABLE
+cap_pg  | CREATE TABLE
+cap_pg  | CREATE TABLE
+cap_pg  | CREATE TABLE
+cap_pg  | 
+cap_pg  | 
+cap_pg  | /usr/local/bin/docker-entrypoint.sh: running /docker-entrypoint-initdb.d/02_logic.sql
+cap_pg  | CREATE FUNCTION
+cap_pg  | CREATE FUNCTION
+cap_pg  | CREATE FUNCTION
+cap_pg  | CREATE TRIGGER
+cap_pg  | CREATE PROCEDURE
+cap_pg  | CREATE VIEW
+cap_pg  | SELECT 0
+cap_pg  | CREATE INDEX
+cap_pg  | 
+cap_pg  | 
+cap_pg  | /usr/local/bin/docker-entrypoint.sh: running /docker-entrypoint-initdb.d/03_security.sql
+cap_pg  | CREATE ROLE
+cap_pg  | CREATE ROLE
+cap_pg  | CREATE ROLE
+cap_pg  | GRANT ROLE
+cap_pg  | GRANT
+cap_pg  | GRANT
+cap_pg  | GRANT
+cap_pg  | GRANT
+cap_pg  | GRANT
+cap_pg  | REVOKE
+cap_pg  | GRANT
+cap_pg  | ALTER TABLE
+cap_pg  | ALTER TABLE
+cap_pg  | CREATE POLICY
+cap_pg  | CREATE POLICY
+cap_pg  | CREATE POLICY
+cap_pg  | 
+cap_pg  | 
+cap_pg  | /usr/local/bin/docker-entrypoint.sh: running /docker-entrypoint-initdb.d/04_seed_reference.sql
+cap_pg  | INSERT 0 5
+cap_pg  | INSERT 0 3
+cap_pg  | INSERT 0 5
+cap_pg  | INSERT 0 5
+cap_pg  | 
+cap_pg  | 
+cap_pg  | /usr/local/bin/docker-entrypoint.sh: running /docker-entrypoint-initdb.d/05_volume.sql
+cap_pg  | INSERT 0 10000
+cap_pg  | INSERT 0 2000
+cap_pg  | INSERT 0 2000
+cap_pg  | INSERT 0 300000
+cap_pg  | ALTER TABLE
+cap_pg  | INSERT 0 900000
+cap_pg  | ALTER TABLE
+cap_pg  | UPDATE 300000
+cap_pg  | INSERT 0 39960
+cap_pg  | REFRESH MATERIALIZED VIEW
+cap_pg  | ANALYZE
+cap_pg  | 
+cap_pg  | 
+cap_pg  | waiting for server to shut down...2026-11-20 19:37:07.816 UTC [48] LOG:  received fast shutdown request
+cap_pg  | .2026-11-20 19:37:07.823 UTC [48] LOG:  aborting any active transactions
+cap_pg  | 2026-11-20 19:37:07.825 UTC [48] LOG:  background worker "logical replication launcher" (PID 54) exited with exit code 1
+cap_pg  | 2026-11-20 19:37:07.826 UTC [49] LOG:  shutting down
+cap_pg  | 2026-11-20 19:37:07.830 UTC [49] LOG:  checkpoint starting: shutdown immediate
+cap_pg  | 2026-11-20 19:37:07.989 UTC [120] FATAL:  the database system is shutting down
+cap_pg  | .2026-11-20 19:37:08.842 UTC [49] LOG:  checkpoint complete: wrote 15915 buffers (97.1%); 0 WAL file(s) added, 0 removed, 18 recycled; write=0.056 s, sync=0.844 s, total=1.017 s; sync files=381, longest=0.122 s, average=0.003 s; distance=298127 kB, estimate=298127 kB; lsn=0/13828748, redo lsn=0/13828748
+cap_pg  | 2026-11-20 19:37:08.855 UTC [48] LOG:  database system is shut down
+cap_pg  |  done
+cap_pg  | server stopped
+cap_pg  | 
+cap_pg  | PostgreSQL init process complete; ready for start up.
+cap_pg  | 
+cap_pg  | 2026-11-20 19:37:08.946 UTC [1] LOG:  starting PostgreSQL 16.16 (Debian 16.16-1.pgdg13+1) on x86_64-pc-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit
+cap_pg  | 2026-11-20 19:37:08.946 UTC [1] LOG:  listening on IPv4 address "0.0.0.0", port 5432
+cap_pg  | 2026-11-20 19:37:08.946 UTC [1] LOG:  listening on IPv6 address "::", port 5432
+cap_pg  | 2026-11-20 19:37:08.953 UTC [1] LOG:  listening on Unix socket "/var/run/postgresql/.s.PGSQL.5432"
+cap_pg  | 2026-11-20 19:37:08.963 UTC [124] LOG:  database system was shut down at 2026-11-20 19:37:08 UTC
+cap_pg  | 2026-11-20 19:37:08.971 UTC [1] LOG:  database system is ready to accept connections
+cap_pg  | 2026-11-20 19:42:08.684 UTC [122] LOG:  checkpoint starting: time
+cap_pg  | 2026-11-20 19:43:25.634 UTC [122] LOG:  checkpoint complete: wrote 770 buffers (4.7%); 0 WAL file(s) added, 0 removed, 0 recycled; write=76.903 s, sync=0.030 s, total=76.951 s; sync files=39, longest=0.012 s, average=0.001 s; distance=7455 kB, estimate=7455 kB; lsn=0/13F70558, redo lsn=0/13F70520
