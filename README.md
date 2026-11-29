@@ -149,6 +149,13 @@ duplicating nodes or relationships. The co-purchase query ranks other products
 found in the same placed, paid, or shipped orders. The query file also includes
 customer order history, best sellers, category sales, and category browsing.
 
+The repository includes a generated CSV snapshot for the current seed and
+volume dataset: 10,003 customers, 5 categories, 2,005 products, 300,003 orders,
+and 900,005 order lines. These are import inputs, not a second source of truth;
+rerun the exporter after rebuilding or changing PostgreSQL so the graph uses
+the current database data. In the customer order-history query, results are
+ordered by descending order ID, not by the `created_at` timestamp.
+
 The access pattern that justifies Neo4j is relationship-first: co-purchase
 recommendations ask which products share orders with a target product, and
 category browsing asks for a category plus all of its descendants. In

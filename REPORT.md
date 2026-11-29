@@ -417,10 +417,18 @@ relationships. This means rerunning the import updates existing graph
 records instead of adding duplicate nodes and edges. Import batches are
 limited to 10,000 rows.
 
+The repository contains an exported CSV snapshot for the current seed and
+volume dataset: 10,003 customers, 5 categories, 2,005 products, 300,003
+orders, and 900,005 order lines. These files are import inputs, not a
+separate source of truth. Run the exporter after rebuilding or changing
+PostgreSQL to refresh them. The customer order-history query sorts by
+descending order ID; it does not sort by `created_at`, so it should not be
+treated as a strict chronological history.
+
 The query file contains five useful examples:
 
 1. Recommend other products commonly found in orders with a selected product.
-2. Show a customer’s order history and line items.
+2. Show a customer’s orders, ordered by order ID, and their line items.
 3. Rank best-selling products by total units.
 4. Sum units and revenue for each category.
 5. Browse products in a category and its descendants.
