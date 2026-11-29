@@ -313,6 +313,27 @@ failure rollback, and README instructions for a two-session concurrency
 demonstration. A repeatable automated concurrency test would make the
 protection easier to verify.
 
+### 5.3 View and materialized view
+
+The regular view, `v_order_summary`, joins each order to its customer and
+order lines. It provides the order ID, customer name, status, total, creation
+time, and number of line items in one query. Because it is a view, PostgreSQL
+reads the current underlying tables whenever the view is queried; it does not
+store a separate copy of the results.
+
+The materialized view, `mv_product_sales`, summarizes units sold and sales
+revenue for each product, using only orders with the status `placed`, `paid`,
+or `shipped`. It is stored as a result set, so reading the summary avoids
+repeating the aggregation over all order lines each time. A unique index on
+`product_id` identifies each product row in the materialized view.
+
+Unlike the regular view, the materialized view is not updated automatically
+when orders change. The reference seed and volume script refresh it after
+loading data. After later order changes, it can be stale until
+`REFRESH MATERIALIZED VIEW mv_product_sales` is run. This is a deliberate
+trade-off: summary reads are faster, but refresh work and freshness must be
+managed.
+
 ## 6. Security model
 
 The security setup is in `db/03_security.sql`. It creates three non-login
