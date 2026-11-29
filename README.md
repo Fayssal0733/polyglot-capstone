@@ -17,6 +17,97 @@ flowchart LR
     N --> Rec[Co-purchase recommendations]
 ```
 
+### PostgreSQL ER diagram
+
+The diagram shows the core relational tables and their foreign-key
+relationships. `PK` marks a primary key, `FK` a foreign key, and `UK` a
+unique key. `addr_type` is a composite value in `customer`; `audit_log` stores
+generic trigger audit records and therefore has no foreign-key relationship
+to a specific business table.
+
+```mermaid
+erDiagram
+    CATEGORY {
+        int category_id PK
+        text name UK
+        int parent_id FK
+    }
+    CUSTOMER {
+        int customer_id PK
+        text email UK
+        text full_name
+        addr_type address
+        text phone
+    }
+    PRODUCT {
+        int product_id PK
+        text sku UK
+        text name
+        numeric price
+        int category_id FK
+        text_array tags
+        jsonb specs
+    }
+    INVENTORY {
+        int product_id PK, FK
+        int qty
+    }
+    SHOP_ORDER {
+        int order_id PK
+        int customer_id FK
+        text status
+        numeric total
+    }
+    ORDER_ITEM {
+        int order_id PK, FK
+        int product_id PK, FK
+        int qty
+        numeric unit_price
+    }
+    PAYMENT {
+        int payment_id PK
+        int order_id FK
+        numeric amount
+        text method
+        text status
+    }
+    CARD_PAYMENT {
+        int payment_id PK, FK
+        char card_last4
+        date expiry
+    }
+    WALLET_PAYMENT {
+        int payment_id PK, FK
+        text provider
+        text wallet_txn_ref UK
+    }
+    REVIEW {
+        int review_id PK
+        int customer_id FK
+        int product_id FK
+        int rating
+    }
+    AUDIT_LOG {
+        bigint audit_id PK
+        text table_name
+        text op
+        int row_pk
+        jsonb payload
+    }
+
+    CATEGORY o|--o{ CATEGORY : parent_of
+    CATEGORY ||--o{ PRODUCT : categorizes
+    CUSTOMER ||--o{ SHOP_ORDER : places
+    SHOP_ORDER ||--o{ ORDER_ITEM : contains
+    PRODUCT ||--o{ ORDER_ITEM : appears_in
+    PRODUCT ||--o| INVENTORY : has_stock
+    SHOP_ORDER ||--o{ PAYMENT : paid_by
+    PAYMENT ||--o| CARD_PAYMENT : card_details
+    PAYMENT ||--o| WALLET_PAYMENT : wallet_details
+    CUSTOMER ||--o{ REVIEW : writes
+    PRODUCT ||--o{ REVIEW : receives
+```
+
 ### PostgreSQL design and correctness
 
 - `addr_type` is a composite customer address; products use a text array for

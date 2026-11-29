@@ -128,6 +128,97 @@ enforce valid status, positive prices and quantities, non-negative stock, and
 valid ratings. Unique constraints protect emails, SKUs, payment references,
 and the customer/product review pair.
 
+### 3.1 ER diagram
+
+The diagram shows the PostgreSQL tables and their foreign-key relationships.
+`PK` means primary key, `FK` means foreign key, and `UK` means unique key.
+`customer.address` uses the `addr_type` composite. `audit_log` is intentionally
+not connected: it stores generic table and row information rather than a
+foreign key to one particular business table.
+
+```mermaid
+erDiagram
+    CATEGORY {
+        int category_id PK
+        text name UK
+        int parent_id FK
+    }
+    CUSTOMER {
+        int customer_id PK
+        text email UK
+        text full_name
+        addr_type address
+        text phone
+    }
+    PRODUCT {
+        int product_id PK
+        text sku UK
+        text name
+        numeric price
+        int category_id FK
+        text_array tags
+        jsonb specs
+    }
+    INVENTORY {
+        int product_id PK, FK
+        int qty
+    }
+    SHOP_ORDER {
+        int order_id PK
+        int customer_id FK
+        text status
+        numeric total
+    }
+    ORDER_ITEM {
+        int order_id PK, FK
+        int product_id PK, FK
+        int qty
+        numeric unit_price
+    }
+    PAYMENT {
+        int payment_id PK
+        int order_id FK
+        numeric amount
+        text method
+        text status
+    }
+    CARD_PAYMENT {
+        int payment_id PK, FK
+        char card_last4
+        date expiry
+    }
+    WALLET_PAYMENT {
+        int payment_id PK, FK
+        text provider
+        text wallet_txn_ref UK
+    }
+    REVIEW {
+        int review_id PK
+        int customer_id FK
+        int product_id FK
+        int rating
+    }
+    AUDIT_LOG {
+        bigint audit_id PK
+        text table_name
+        text op
+        int row_pk
+        jsonb payload
+    }
+
+    CATEGORY o|--o{ CATEGORY : parent_of
+    CATEGORY ||--o{ PRODUCT : categorizes
+    CUSTOMER ||--o{ SHOP_ORDER : places
+    SHOP_ORDER ||--o{ ORDER_ITEM : contains
+    PRODUCT ||--o{ ORDER_ITEM : appears_in
+    PRODUCT ||--o| INVENTORY : has_stock
+    SHOP_ORDER ||--o{ PAYMENT : paid_by
+    PAYMENT ||--o| CARD_PAYMENT : card_details
+    PAYMENT ||--o| WALLET_PAYMENT : wallet_details
+    CUSTOMER ||--o{ REVIEW : writes
+    PRODUCT ||--o{ REVIEW : receives
+```
+
 The design separates repeating groups into their own tables. An order can
 have many order lines, and a customer can have many orders. A product belongs
 to one category, while a category may have a parent category. Payment
