@@ -58,6 +58,17 @@ duplicating nodes or relationships. The co-purchase query ranks other products
 found in the same placed, paid, or shipped orders. The query file also includes
 customer order history, best sellers, category sales, and category browsing.
 
+The access pattern that justifies Neo4j is relationship-first: co-purchase
+recommendations ask which products share orders with a target product, and
+category browsing asks for a category plus all of its descendants. In
+PostgreSQL those questions need recursive CTEs and repeated self-joins across
+`order_item`, `shop_order`, `product`, and `category`; the SQL grows with every
+hop. Neo4j stores `CONTAINS`, `PLACED`, `IN_CATEGORY`, and `CHILD_OF` as
+first-class relationships, so the same questions are short variable-length
+pattern matches. Keeping this slice in PostgreSQL would lose that direct
+traversal and force join/recursion logic into the application, while PostgreSQL
+remains the right engine for checkout, stock, payments, and constraints.
+
 Neo4j is a derived snapshot, not a transactional replica: run the export and
 import again after PostgreSQL changes. The exporter reads each table
 separately, so run it while writes are quiet if the graph must reflect one

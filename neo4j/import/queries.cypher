@@ -8,7 +8,7 @@ RETURN p.id AS product_id, p.name AS product,
 ORDER BY co_purchase_orders DESC, product_id
 LIMIT 10;
 
-// 2. Recent order history for customer 1.
+// 2. Order history for customer 1 (latest order IDs first).
 MATCH (:Customer {id: 1})-[:PLACED]->(o:Order)
 OPTIONAL MATCH (o)-[item:CONTAINS]->(p:Product)
 RETURN o.id AS order_id, o.status AS status,
