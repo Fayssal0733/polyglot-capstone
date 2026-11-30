@@ -2,12 +2,14 @@
 """Export PostgreSQL tables as Neo4j LOAD CSV files."""
 
 from pathlib import Path
+import os
 import subprocess
 import tempfile
 
 
 ROOT = Path(__file__).resolve().parent.parent
 IMPORT_DIR = ROOT / "neo4j" / "import"
+PG_HOST = os.environ.get("PGHOST")
 EXPORTS = {
     "customers.csv": """
         SELECT customer_id, email, full_name
@@ -48,25 +50,34 @@ def main():
             command = (
                 "COPY (" + query + ") TO STDOUT WITH CSV HEADER"
             )
+            if PG_HOST:
+                psql = [
+                    "psql",
+                    "-h",
+                    PG_HOST,
+                    "-p",
+                    os.environ.get("PGPORT", "5432"),
+                    "-U",
+                    os.environ.get("PGUSER", "app"),
+                    "-d",
+                    os.environ.get("PGDATABASE", "shop"),
+                ]
+            else:
+                psql = [
+                    "docker",
+                    "compose",
+                    "exec",
+                    "-T",
+                    "postgres",
+                    "psql",
+                    "-U",
+                    "app",
+                    "-d",
+                    "shop",
+                ]
             with (temp_dir / filename).open("wb") as output:
                 subprocess.run(
-                    [
-                        "docker",
-                        "compose",
-                        "exec",
-                        "-T",
-                        "postgres",
-                        "psql",
-                        "-q",
-                        "-v",
-                        "ON_ERROR_STOP=1",
-                        "-U",
-                        "app",
-                        "-d",
-                        "shop",
-                        "-c",
-                        command,
-                    ],
+                    psql + ["-q", "-v", "ON_ERROR_STOP=1", "-c", command],
                     cwd=ROOT,
                     stdout=output,
                     check=True,

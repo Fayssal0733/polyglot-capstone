@@ -1,0 +1,15 @@
+FROM neo4j:5
+
+USER root
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends python3 postgresql-client \
+    && rm -rf /var/lib/apt/lists/*
+
+WORKDIR /workspace
+COPY export_to_neo4j.py /workspace/neo4j/export_to_neo4j.py
+COPY sync.sh /usr/local/bin/neo4j-sync
+RUN sed -i 's/\r$//' /usr/local/bin/neo4j-sync \
+    && chmod +x /usr/local/bin/neo4j-sync
+
+ENTRYPOINT ["/usr/local/bin/neo4j-sync"]
+CMD []

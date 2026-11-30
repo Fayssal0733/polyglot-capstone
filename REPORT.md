@@ -79,25 +79,28 @@ dataset.
 flowchart LR
     Buyer[Shop user] --> Checkout[Checkout operation]
     Checkout --> PG[(PostgreSQL)]
-    PG -->|CSV export| Files[Neo4j import files]
-    Files -->|LOAD CSV and MERGE| Graph[(Neo4j)]
+    PG --> Sync[Compose sync job]
+    Sync -->|CSV export and LOAD CSV| Graph[(Neo4j)]
     Graph --> Recs[Co-purchase suggestions]
     Graph --> Browse[Category and sales queries]
 ```
 
 PostgreSQL is authoritative for customer, product, inventory, order, payment,
-and review records. The export script copies customer, category, product,
-order, and order-line fields into CSV files. The Neo4j import uses the
-PostgreSQL IDs, so each graph node can be traced back to its source row.
+and review records. The Compose sync job runs the exporter and copies
+customer, category, product, order, and order-line fields into CSV files. The
+Neo4j import uses the PostgreSQL IDs, so each graph node can be traced back to
+its source row.
 
 ### 2.3 Data flow and consistency
 
-Checkout writes only to PostgreSQL. Neo4j is updated in a separate export and
-import step. This keeps the checkout transaction small and avoids trying to
-commit one order across two database engines.
+Checkout writes only to PostgreSQL. The Compose sync job exports and imports a
+snapshot after the database services become healthy. This keeps the checkout
+transaction small and avoids trying to commit one order across two database
+engines.
 
 The two engines do not share a transaction. If a new order is committed in
-PostgreSQL, the graph will not show it until the projection is refreshed.
+PostgreSQL, the graph will not show it until the projection is refreshed by
+rerunning the sync job.
 Also, the current exporter runs a separate query for each CSV file. For a
 strictly consistent graph snapshot, writes should be paused while all files
 are exported, or the exporter should be changed to use a shared database
@@ -411,17 +414,18 @@ must be reloaded after source changes.
 
 ### 7.3 Export, import, and queries
 
-`neo4j/export_to_neo4j.py` exports CSV files from PostgreSQL. The Cypher
-script creates uniqueness constraints and uses `MERGE` for nodes and
-relationships. This means rerunning the import updates existing graph
-records instead of adding duplicate nodes and edges. Import batches are
-limited to 10,000 rows.
+The `neo4j-sync` Compose service runs `neo4j/export_to_neo4j.py` and imports
+the CSV files from PostgreSQL. The Cypher script creates uniqueness
+constraints and uses `MERGE` for nodes and relationships. This means rerunning
+the sync updates existing graph records instead of adding duplicate nodes and
+edges. Import batches are limited to 10,000 rows.
 
 The repository contains an exported CSV snapshot for the current seed and
 volume dataset: 10,003 customers, 5 categories, 2,005 products, 300,003
 orders, and 900,005 order lines. These files are import inputs, not a
-separate source of truth. Run the exporter after rebuilding or changing
-PostgreSQL to refresh them. The customer order-history query sorts by
+separate source of truth. The sync job refreshes them after stack startup; run
+`docker compose run --rm neo4j-sync` after later PostgreSQL changes. The
+customer order-history query sorts by
 descending order ID; it does not sort by `created_at`, so it should not be
 treated as a strict chronological history.
 
@@ -503,16 +507,27 @@ From the repository root, initialize the services:
 
 ```text
 docker compose down -v
-docker compose up -d --wait
+docker compose up -d --build
 ```
 
 The first PostgreSQL startup runs the schema, logic, security, seed, and
-volume SQL files from `db/`. After PostgreSQL is ready, build the graph
-projection:
+volume SQL files from `db/`. The `neo4j-sync` service waits for PostgreSQL and
+Neo4j health checks, then builds the graph projection. Follow its progress
+with:
 
 ```text
-python neo4j/export_to_neo4j.py
-docker compose exec -T neo4j cypher-shell -u neo4j -p neo4j-password -f /var/lib/neo4j/import/import.cypher
+docker compose logs -f neo4j-sync
+```
+
+To rerun the snapshot import after changing PostgreSQL data:
+
+```text
+docker compose run --rm neo4j-sync
+```
+
+Run the graph queries with:
+
+```text
 docker compose exec -T neo4j cypher-shell -u neo4j -p neo4j-password -f /var/lib/neo4j/import/queries.cypher
 ```
 
@@ -556,8 +571,8 @@ docker compose exec -T postgres psql -U app -d shop -f /tuning/test_queries.sql 
 
 The index creation command should only be run after saving the baseline
 plans. A clean rebuild removes the database volumes, so both databases start
-empty and PostgreSQL runs its initialization scripts again. The Neo4j graph
-must then be exported and imported again.
+empty and PostgreSQL runs its initialization scripts again. The Compose sync
+job then rebuilds the Neo4j projection automatically.
 
 ## 10. Limits and next improvements
 

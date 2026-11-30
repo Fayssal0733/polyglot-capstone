@@ -12,8 +12,8 @@ order contents.
 ```mermaid
 flowchart LR
     App[Checkout application] --> PG[(PostgreSQL source of truth)]
-    PG -->|CSV snapshot export| Import[Neo4j import files]
-    Import --> N[(Neo4j graph projection)]
+    PG --> Sync[Compose sync job]
+    Sync -->|CSV snapshot + LOAD CSV| N[(Neo4j graph projection)]
     N --> Rec[Co-purchase recommendations]
 ```
 
@@ -142,18 +142,20 @@ The graph uses stable PostgreSQL IDs:
 (Product)-[:IN_CATEGORY]->(Category)-[:CHILD_OF]->(Category)
 ```
 
-`neo4j/export_to_neo4j.py` streams PostgreSQL CSV exports into
-`neo4j/import/`. The `LOAD CSV` Cypher import creates uniqueness constraints
-and uses `MERGE`, so rerunning an import updates the projection instead of
-duplicating nodes or relationships. The co-purchase query ranks other products
-found in the same placed, paid, or shipped orders. The query file also includes
-customer order history, best sellers, category sales, and category browsing.
+The `neo4j-sync` Compose service runs `neo4j/export_to_neo4j.py` and then
+imports the resulting CSV files from `neo4j/import/`. The `LOAD CSV` Cypher
+import creates uniqueness constraints and uses `MERGE`, so rerunning a sync
+updates the projection instead of duplicating nodes or relationships. The
+co-purchase query ranks other products found in the same placed, paid, or
+shipped orders. The query file also includes customer order history, best
+sellers, category sales, and category browsing.
 
 The repository includes a generated CSV snapshot for the current seed and
 volume dataset: 10,003 customers, 5 categories, 2,005 products, 300,003 orders,
-and 900,005 order lines. These are import inputs, not a second source of truth;
-rerun the exporter after rebuilding or changing PostgreSQL so the graph uses
-the current database data. In the customer order-history query, results are
+and 900,005 order lines. These are import inputs, not a second source of truth.
+The sync job refreshes them on stack startup; rerun it after changing
+PostgreSQL so the graph uses the current database data. In the customer
+order-history query, results are
 ordered by descending order ID, not by the `created_at` timestamp.
 
 The access pattern that justifies Neo4j is relationship-first: co-purchase
@@ -167,11 +169,12 @@ pattern matches. Keeping this slice in PostgreSQL would lose that direct
 traversal and force join/recursion logic into the application, while PostgreSQL
 remains the right engine for checkout, stock, payments, and constraints.
 
-Neo4j is a derived snapshot, not a transactional replica: run the export and
-import again after PostgreSQL changes. The exporter reads each table
-separately, so run it while writes are quiet if the graph must reflect one
-consistent point in time. Checkout and stock correctness remain the
-responsibility of PostgreSQL.
+Neo4j is a derived snapshot, not a transactional replica. The sync job runs
+when the Compose stack starts, but it does not continuously mirror later
+PostgreSQL changes; rerun it with `docker compose run --rm neo4j-sync` after
+changing source data. The exporter reads each table separately, so run it
+while writes are quiet if the graph must reflect one consistent point in time.
+Checkout and stock correctness remain the responsibility of PostgreSQL.
 
 ### Tuning study
 
@@ -193,22 +196,22 @@ target machine before treating these measurements as reproducible results.
 
 ## Rebuild and run
 
-From the repository root, start the services and wait until PostgreSQL has
-finished its first-time schema, seed, and volume initialization:
+From the repository root, start the services. The sync job waits for both
+databases to become healthy, then exports and imports the current snapshot:
 
 ```text
-docker compose up -d --wait
+docker compose up -d --build
+docker compose logs -f neo4j-sync
 ```
 
 PostgreSQL is available on port `5432`; Neo4j Browser is on `http://localhost:7474`
 and Bolt is on port `7687`. The local Neo4j login is `neo4j` /
 `neo4j-password`.
 
-Export the current PostgreSQL data and import it into Neo4j:
+To rerun the snapshot sync after changing PostgreSQL data:
 
 ```text
-python neo4j/export_to_neo4j.py
-docker compose exec -T neo4j cypher-shell -u neo4j -p neo4j-password -f /var/lib/neo4j/import/import.cypher
+docker compose run --rm neo4j-sync
 ```
 
 Run the five graph queries:
@@ -260,5 +263,5 @@ docker compose down -v
 docker compose up -d
 ```
 
-The reset removes persistent PostgreSQL and Neo4j data. After PostgreSQL
-initialization completes, repeat the Neo4j export and import commands above.
+The reset removes persistent PostgreSQL and Neo4j data. The sync job
+automatically rebuilds the Neo4j projection after startup.
