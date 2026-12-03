@@ -1,5 +1,2 @@
-import/categories.csv
-import/customers.csv
-import/order_items.csv
-import/orders.csv
-import/products.csv
+# Ignore all CSV files in the import directory of the Neo4j database
+/neo4j/import/*.csv
