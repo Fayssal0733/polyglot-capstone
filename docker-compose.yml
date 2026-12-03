@@ -12,7 +12,7 @@ services:
       - ./db:/docker-entrypoint-initdb.d:ro
       - ./tuning:/tuning:ro
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U app -d shop"]
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U app -d shop"]
       interval: 3s
       timeout: 3s
       retries: 30
