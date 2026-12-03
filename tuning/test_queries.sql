@@ -1,4 +1,4 @@
--- Q1: one customer's recent orders  (will be a Seq Scan on 300k rows → hundreds of ms)
+-- Q1: one customer's recent orders 
 EXPLAIN (ANALYZE, BUFFERS)
 SELECT order_id, status, total, created_at
   FROM shop_order
