@@ -180,19 +180,25 @@ Checkout and stock correctness remain the responsibility of PostgreSQL.
 
 The repository includes three `EXPLAIN (ANALYZE, BUFFERS)` queries and
 `06_tuning_indexes.sql`, which adds a customer/date B-tree and GIN indexes for
-the product tags and JSONB specifications. Recorded results from one generated
-Docker dataset run:
+the product tags and JSONB specifications. The following plans were captured
+from a clean PostgreSQL volume containing 300,003 orders, 900,005 order items,
+and 2,005 products. The full outputs are saved in `tuning/before.txt` and
+`tuning/after.txt`.
 
 | Query | Before | After | Observed plan change |
 |---|---:|---:|---|
-| Customer's recent orders | 8.361 ms | 0.122 ms | Parallel sequential scan to B-tree index scan |
-| Rare array tag | 0.331 ms | 0.063 ms | Sequential scan to GIN bitmap scan |
-| Rare JSONB attribute | 0.379 ms | 0.070 ms | Sequential scan to GIN bitmap scan |
+| Customer's recent orders | 12.635 ms | 0.121 ms | Parallel sequential scan to B-tree index scan |
+| Rare array tag | 0.469 ms | 0.041 ms | Sequential scan to GIN bitmap scan |
+| Rare JSONB attribute | 0.572 ms | 0.051 ms | Sequential scan to GIN bitmap scan |
 
-These are single-run observations, not hardware-independent guarantees.
-Indexes consume storage and add write/update cost, particularly the GIN
-indexes, in exchange for faster selective reads. Capture new plans on the
-target machine before treating these measurements as reproducible results.
+These are single-run observations, not hardware-independent guarantees. The
+unindexed order query scanned all 300,003 orders but took 12.635 ms on this
+host, rather than the hundreds of milliseconds suggested as a target in the
+assignment. The plan does show a clear scan change and a much lower measured
+time after indexing. The GIN queries use a smaller product table, so their
+results are useful as index demonstrations but should not be read as a
+large-catalog benchmark. Indexes consume storage and add write/update cost,
+particularly the GIN indexes, in exchange for faster selective reads.
 
 ## Rebuild and run
 
@@ -251,9 +257,12 @@ checkout should wait for the row lock and fail for insufficient stock.
 Capture tuning plans before and after the indexes, from the repository root:
 
 ```text
-docker compose exec -T postgres psql -U app -d shop -f /tuning/test_queries.sql > tuning/before.txt
-docker compose exec -T postgres psql -v ON_ERROR_STOP=1 -U app -d shop < 06_tuning_indexes.sql
-docker compose exec -T postgres psql -U app -d shop -f /tuning/test_queries.sql > tuning/after.txt
+docker compose down -v
+docker compose up -d --wait postgres
+docker compose exec -T postgres psql -X -v ON_ERROR_STOP=1 -U app -d shop -f /tuning/test_queries.sql > tuning/before.txt
+docker compose cp 06_tuning_indexes.sql postgres:/tmp/06_tuning_indexes.sql
+docker compose exec -T postgres psql -X -v ON_ERROR_STOP=1 -U app -d shop -f /tmp/06_tuning_indexes.sql
+docker compose exec -T postgres psql -X -v ON_ERROR_STOP=1 -U app -d shop -f /tuning/test_queries.sql > tuning/after.txt
 ```
 
 Reset both databases and rerun their initialization scripts with:

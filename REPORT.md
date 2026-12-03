@@ -9,10 +9,9 @@
 **Database engines:** PostgreSQL and Neo4j
 
 > This report describes the design and the current repository. The performance
-> figures below are the timings recorded in the project README from one Docker
-> run. The raw before-and-after plan files are not currently in the repository,
-> so those measurements still need to be archived to make the study easy to
-> check.
+> figures below come from a fresh PostgreSQL volume initialized with the
+> repository scripts. The full before-and-after plan output is included in
+> `tuning/before.txt` and `tuning/after.txt`.
 
 ## Contents
 
@@ -48,9 +47,8 @@ The graph is not used to accept orders or control stock.
 The database contains a hand-written reference dataset and scripts that
 generate about 300,000 orders and 900,000 order lines. A tuning script adds a
 B-tree index for customer order history and GIN indexes for product tags and
-JSONB specifications. The README records improved query times from one run.
-This report includes those results and clearly notes that the raw plans still
-need to be saved with the project.
+JSONB specifications. The README and this report summarize the measured
+before-and-after times, and the raw plan outputs are included in the repository.
 
 The design keeps the parts that need transactional consistency in
 PostgreSQL. Neo4j can be reloaded from PostgreSQL when the source data changes.
@@ -476,21 +474,26 @@ The following values are recorded in the project README from one Docker run:
 
 | Query | Before | After | Recorded plan change | Approximate speed-up |
 |---|---:|---:|---|---:|
-| Customer’s recent orders | 8.361 ms | 0.122 ms | Parallel sequential scan to B-tree index scan | 68.5× |
-| Rare array tag | 0.331 ms | 0.063 ms | Sequential scan to GIN bitmap scan | 5.3× |
-| Rare JSONB attribute | 0.379 ms | 0.070 ms | Sequential scan to GIN bitmap scan | 5.4× |
+| Customer’s recent orders | 12.635 ms | 0.121 ms | Parallel sequential scan to B-tree index scan | 104.4× |
+| Rare array tag | 0.469 ms | 0.041 ms | Sequential scan to GIN bitmap scan | 11.4× |
+| Rare JSONB attribute | 0.572 ms | 0.051 ms | Sequential scan to GIN bitmap scan | 11.2× |
 
 These times are observations from one run, not guarantees. They can change
 with hardware, cache state, database statistics, and the exact generated
-data. The product table has only about 2,000 generated rows plus the
-reference products, so the GIN timings should be treated as a small example,
-not proof that every product workload will improve by the same amount.
+data. The clean baseline contained 300,003 orders, 900,005 order items, and
+2,005 products. The order query scanned the full order table before indexing,
+but its 12.635 ms execution time on this host was below the assignment's
+suggested hundreds-of-milliseconds example. The plan change and after-time
+are clear, but the result should be described as a measurable improvement,
+not as a slow baseline.
 
-The raw `EXPLAIN` outputs are not present in the repository at the time of
-writing. The README includes a command to save them as `tuning/before.txt`
-and `tuning/after.txt`. Those files should be captured and included with the
-final hand-in. They will let a reviewer confirm the scans, index use, buffer
-counts, and execution times instead of relying only on the summary table.
+The two GIN searches use a product table of about 2,000 rows. Their plans
+changed from sequential scans to GIN bitmap scans and their measured
+execution times fell in this run. This demonstrates that PostgreSQL selected
+the GIN indexes for these selective searches, but it is not a large-catalog
+benchmark. The raw plans are saved in `tuning/before.txt` and
+`tuning/after.txt`, allowing a reviewer to check the plan nodes, buffers, and
+execution times.
 
 ### 8.4 Index trade-off
 
@@ -614,7 +617,7 @@ also be run before hand-in, followed by the checkout and recommendation demo.
 | Suitable native NoSQL model and five queries | Present: Neo4j graph import and five Cypher queries. |
 | NoSQL justification | Partly present; this report explains the access pattern and trade-off. |
 | Realistic PostgreSQL volume | Present: hundreds of thousands of generated orders and about 900,000 lines. |
-| Three measured queries and appropriate indexes | Query and index scripts plus recorded timings are present. Save raw before/after plans with the final hand-in. |
+| Three measured queries and appropriate indexes | Three queries, one B-tree and two GIN indexes were measured on a fresh dataset. Raw before/after plans are saved in `tuning/before.txt` and `tuning/after.txt`. |
 | Index trade-off | Present: storage and write/update costs are discussed. |
 | Code, seed scripts, and exact README commands | Present. A full clean rebuild should be demonstrated before submission. |
 | Written report | This document is the written report; render it using the course’s required format and confirm its final page count. |
