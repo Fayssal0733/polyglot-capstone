@@ -56,6 +56,69 @@ services:
       - ./neo4j/import:/workspace/neo4j/import
     restart: "no"
 
+  citus-coordinator:
+    image: citusdata/citus:12.1
+    profiles: ["citus"]
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: citus
+      POSTGRES_DB: citus_benchmark
+    ports:
+      - "55432:5432"
+    command:
+      - postgres
+      - -c
+      - citus.node_conninfo=sslmode=disable password=citus
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U postgres -d citus_benchmark"]
+      interval: 3s
+      timeout: 3s
+      retries: 30
+
+  citus-worker:
+    image: citusdata/citus:12.1
+    profiles: ["citus"]
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: citus
+      POSTGRES_DB: citus_benchmark
+    command:
+      - postgres
+      - -c
+      - citus.node_conninfo=sslmode=disable password=citus
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U postgres -d citus_benchmark"]
+      interval: 3s
+      timeout: 3s
+      retries: 30
+
+  citus-benchmark:
+    build:
+      context: ./tuning/citus
+      dockerfile: Dockerfile
+    profiles: ["citus"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+      citus-coordinator:
+        condition: service_healthy
+      citus-worker:
+        condition: service_healthy
+    environment:
+      SOURCE_PGHOST: postgres
+      SOURCE_PGPORT: 5432
+      SOURCE_PGUSER: app
+      SOURCE_PGPASSWORD: app
+      SOURCE_PGDATABASE: shop
+      CITUS_PGHOST: citus-coordinator
+      CITUS_PGPORT: 5432
+      CITUS_PGUSER: postgres
+      CITUS_PGPASSWORD: citus
+      CITUS_PGDATABASE: citus_benchmark
+    volumes:
+      - ./tuning/citus:/tuning/citus
+    entrypoint: ["python3", "/tuning/citus/benchmark.py"]
+
 volumes:
   pgdata:
   neo4jdata:

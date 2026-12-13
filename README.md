@@ -200,6 +200,53 @@ results are useful as index demonstrations but should not be read as a
 large-catalog benchmark. Indexes consume storage and add write/update cost,
 particularly the GIN indexes, in exchange for faster selective reads.
 
+### Optional bonus: Citus distribution
+
+Citus is an extension that distributes PostgreSQL tables across worker
+servers. This bonus compares the same order-line aggregation on the existing
+single-node PostgreSQL database and on a Citus copy distributed by `order_id`.
+The query sums each order's line totals and returns the 20 largest orders.
+With one worker on the same machine, this is a demonstration of distributed
+query planning, not a scale-out performance claim; Citus can be slower because
+of coordination and network overhead.
+
+The benchmark does not change the main `shop` schema. It exports the existing
+`order_item` rows and loads a separate `benchmark_order_item` table on the
+Citus coordinator. That copy retains the primary key `(order_id, product_id)`
+and the positive-value checks, with `order_id` as its distribution key. It
+does not copy the foreign keys or the total/audit trigger. Foreign keys on
+Citus tables require compatible distribution keys or replicated reference
+tables; the order-total/audit trigger would also need special handling on
+distributed shards. The comparison is read-only and measures only this
+aggregation, leaving the production schema unchanged.
+
+Run the optional benchmark with Docker Compose; its profile starts one Citus
+coordinator and one worker and leaves the regular PostgreSQL service intact:
+
+```text
+docker compose --profile citus run --rm citus-benchmark
+```
+
+The script loads a matching snapshot, checks row counts, runs two warm-ups and
+seven alternating measured runs per database, then reports median times.
+Detailed `EXPLAIN (ANALYZE, BUFFERS)` plans and the run results are written to
+`tuning/citus/single_node_plan.json`, `tuning/citus/citus_plan.json`, and
+`tuning/citus/results.json`. The Citus service is local to this Docker
+environment; timing differences depend on its CPU, memory, storage, and cache.
+In the recorded run, both databases held 900,005 order items, and the top-20
+results matched. With PostgreSQL 16.16 and Citus 12.1-1, the median was
+460.837 ms on single-node PostgreSQL and 149.381 ms on Citus (about 3.08x
+faster in this run). The Citus plan used 32 shard tasks on a single worker.
+These warm-cache, same-host results show this query benefited from the
+distributed plan here; they do not prove that adding workers or using
+separate hardware will produce the same speed-up.
+
+Stop just the optional Citus services when finished:
+
+```text
+docker compose --profile citus stop citus-coordinator citus-worker
+```
+
 ## Rebuild and run
 
 From the repository root, start the services. The sync job waits for both

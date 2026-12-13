@@ -1,0 +1,35 @@
+{
+  "query": "Top 20 orders by SUM(qty * unit_price)",
+  "order_item_rows": 900005,
+  "top_20_results_match": true,
+  "postgres_version": "16.16 (Debian 16.16-1.pgdg13+1)",
+  "citus_version": "12.1-1",
+  "warmup_runs_per_database": 2,
+  "measured_runs_per_database": 7,
+  "single_node": {
+    "runs_ms": [
+      460.136,
+      521.821,
+      489.903,
+      440.59,
+      455.074,
+      460.837,
+      466.532
+    ],
+    "median_ms": 460.837,
+    "plan_file": "single_node_plan.json"
+  },
+  "citus": {
+    "runs_ms": [
+      145.216,
+      149.506,
+      144.649,
+      143.614,
+      151.822,
+      150.032,
+      149.381
+    ],
+    "median_ms": 149.381,
+    "plan_file": "citus_plan.json"
+  }
+}

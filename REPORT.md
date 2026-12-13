@@ -504,6 +504,48 @@ accepts that added cost because the measured queries are selective reads.
 The B-tree is targeted at a common order-history pattern, while the GIN
 indexes support searches inside flexible product attributes.
 
+### 8.5 Optional bonus: Citus distribution
+
+Citus is a PostgreSQL extension for distributing tables across worker nodes.
+The optional benchmark compares one aggregate query on the regular PostgreSQL
+database with the same query on a Citus-distributed copy of the order lines.
+It groups order lines by `order_id`, calculates each order's value from
+`qty * unit_price`, and returns the 20 highest totals. The chosen distribution
+key matches that grouping and keeps each order's lines together on one shard.
+
+The benchmark uses a separate `benchmark_order_item` table on the Citus
+coordinator. It retains the source table's `(order_id, product_id)` primary
+key and positive-value checks. It intentionally does not copy the foreign
+keys to orders and products, nor the trigger that updates order totals and
+writes audit rows. Foreign keys on Citus tables require compatible distribution
+keys or replicated reference tables; the total/audit trigger would need
+special handling on distributed shards. The bonus therefore keeps a narrow,
+read-only copy for this aggregate comparison and leaves the production
+PostgreSQL schema as the source of truth for transactional behavior.
+
+Run the experiment with:
+
+```text
+docker compose --profile citus run --rm citus-benchmark
+```
+
+The script copies the current order-line data, checks row counts, warms each
+database twice, and alternates seven measured runs. It reports medians and
+saves both `EXPLAIN (ANALYZE, BUFFERS)` plans and run details under
+`tuning/citus/`. Because the coordinator and only worker share the same local
+machine, this evaluates Citus overhead and plan behavior, not horizontal
+scaling across independent hardware. Interpret the actual results for that
+setup; do not assume distribution improves the measured latency.
+
+In the recorded run, the source and Citus copy both contained 900,005 order
+lines, and their top-20 results matched. With PostgreSQL 16.16 and Citus
+12.1-1, median times were 460.837 ms for single-node PostgreSQL and 149.381 ms
+for Citus, about 3.08x faster in this run. The Citus plan executed 32 shard
+tasks on the one worker. These are warm-cache results from a single host; they
+demonstrate this query's behavior in this setup, not a general scale-out
+guarantee. The JSON files preserve the actual plans, seven measured timings
+per database, and PostgreSQL/Citus versions.
+
 ## 9. Rebuild, checks, and demonstration
 
 From the repository root, initialize the services:
