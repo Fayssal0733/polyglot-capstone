@@ -665,4 +665,4 @@ also be run before hand-in, followed by the checkout and recommendation demo.
 | Written report | This document is the written report; render it using the course’s required format and confirm its final page count. |
 | Slide deck | Not included in the repository. |
 | Live demo and individual defense preparation | The README describes the demo steps; actual rehearsal and member preparation happen outside the repository. |
-| Optional Citus distribution bonus | Not implemented; this is optional. |
+| Optional Citus distribution bonus | Implemented as an opt-in benchmark using a separate distributed `order_item` copy; results and plans are recorded in `tuning/citus/`. |
